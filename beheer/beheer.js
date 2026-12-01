@@ -696,19 +696,46 @@
       try { const r = await actie({ actie: "profielronde_proef" }); uit.replaceChildren(melding(r.fout ? "let" : "goed", `Proefmails naar de testadressen: ${r.verzonden} verstuurd${r.fout ? `, ${r.fout} mislukt` : ""}.`)); }
       catch (e) { uit.replaceChildren(melding("fout", e.message)); }
     }));
+    const proefWelkom = el("button", { type: "button", class: "knop tweede klein", text: "Proefmail naar mij (herinnering na de welkomstmail)" });
+    proefWelkom.addEventListener("click", bezig(proefWelkom, async () => {
+      try { const r = await actie({ actie: "welkom_proef", herinnering: true }); uit.replaceChildren(melding(r.fouten?.length ? "let" : "goed", `Proefmail naar de testadressen: ${r.aan.length} verstuurd${r.fouten?.length ? `, mislukt: ${r.fouten.join("; ")}` : ""}.`)); }
+      catch (e) { uit.replaceChildren(melding("fout", e.message)); }
+    }));
+    // Herinnering van de ronde: gaat vanzelf (dagelijkse taak), tenzij het bestuur hem tegenhoudt.
+    const h = s.herinnering ?? {};
+    const datumLang = (d) => new Date(d).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+    const keuzeKnop = (tekst, keuze, vraag, cls) => bevestigKnop(tekst, vraag, async () => {
+      try {
+        await actie({ actie: "profielronde_herinnering", keuze, bevestigd: true });
+        bewaar("ronde", "goed", keuze === "tegenhouden" ? "De herinnering is tegengehouden. Er gaat niets vanzelf." : "De herinnering gaat weer vanzelf.");
+        profielenScherm();
+      } catch (e) { uit.replaceChildren(melding("fout", e.message)); }
+    }, cls);
+    let herinneringRegel = null;
+    if (h.verstuurd_op) herinneringRegel = el("p", { text: `Herinnering verstuurd op ${datumLang(h.verstuurd_op)}.` });
+    else if (h.tegengehouden) herinneringRegel = el("div", {},
+      melding("let", `De herinnering is tegengehouden${h.tegengehouden.door ? ` door ${h.tegengehouden.door}` : ""}${h.tegengehouden.op ? ` op ${datum(h.tegengehouden.op)}` : ""}. Er gaat niets vanzelf.`),
+      el("div", { class: "balk" }, keuzeKnop("Toch versturen", "toch_versturen", "Zeker? Klik nogmaals: de herinnering gaat dan weer vanzelf", "knop tweede"),
+        h.aantal && Date.parse(h.vervalt) <= Date.now() ? verstuurKnop(`Herinnering nu naar ${h.aantal} leden`, "herinnering") : null));
+    else if (h.gaat_op) herinneringRegel = el("div", {},
+      el("p", { text: `Herinnering gaat op ${datumLang(h.gaat_op)} (ochtend) naar ongeveer ${h.aantal} ${h.aantal === 1 ? "lid" : "leden"}.` }),
+      el("p", { class: "hint", text: "Ongeveer: wie intussen zijn profiel instuurt, krijgt hem niet." + (s.testmodus ? " Testmodus: alleen de testadressen krijgen hem." : "") }),
+      el("div", { class: "balk" }, keuzeKnop("Herinnering niet versturen", "tegenhouden", "Zeker? Klik nogmaals om tegen te houden", "knop tweede")));
     return kaart(el("h2", { text: "Profielronde" }),
-      el("p", { text: "Eén mail met de persoonlijke profiellink naar alle leden die zelf nog geen profiel hebben ingestuurd. Na 7 dagen kan er één herinnering naar wie dan nog niets heeft ingestuurd. Er gaat niets vanzelf: elke verzending start je hier, met twee klikken." }),
+      el("p", { text: "Eén mail met de persoonlijke profiellink naar alle leden die zelf nog geen profiel hebben ingestuurd. De ronde start je hier, met twee klikken. Zeven dagen later gaat vanzelf één herinnering naar wie dan nog niets heeft ingestuurd; die kun je tegenhouden. Een nieuwe ronde verschuift de datum." }),
+      el("p", { class: "hint", text: "Een nieuw lid krijgt 7 dagen na de welkomstmail vanzelf één herinnering als het nog niets instuurde. Ieder lid krijgt hooguit één herinnering: na het welkom of uit de ronde, nooit allebei. De dagelijkse taak verstuurt ze 's ochtends." }),
       el("p", { class: "hint", text: "Twee groepen, elk met een eigen mail: nog leeg (ook een concept dat nog niet compleet is) krijgt \u201cvul je profiel in\u201d; een profiel dat het bestuur compleet namens het lid invulde krijgt \u201cwe hebben je profiel alvast ingevuld, wil je het controleren?\u201d." }),
       s.testmodus ? melding("let", "De testmodus staat aan: alleen de testadressen krijgen een mail. Voor de leden telt het nog niet als verstuurd.") : null,
       el("table", { class: "tabel", style: "margin:8px 0" }, el("tbody", {},
         el("tr", {}, el("th", { scope: "row", text: "Nog geen profiel van het lid" }), el("td", { text: `${s.zonder_profiel}${groep(s.groepen?.zonder_profiel)}` })),
         el("tr", {}, el("th", { scope: "row", text: "Profiellink nog te sturen" }), el("td", { text: `${s.ronde_te_sturen}${groep(s.groepen?.ronde_te_sturen)}` })),
-        el("tr", {}, el("th", { scope: "row", text: "Profiellink gestuurd" }), el("td", { text: `${s.ronde_verstuurd}${groep(s.groepen?.ronde_verstuurd)}` })),
-        el("tr", {}, el("th", { scope: "row", text: "Herinnering" }), el("td", { text: s.herinnering_te_sturen ? `${s.herinnering_te_sturen} klaar om te sturen` : s.herinnering_wacht ? `${s.herinnering_wacht} wachten tot ${datum(s.herinnering_vanaf)}` : s.herinnerd ? `${s.herinnerd} verstuurd` : "—" })))),
+        el("tr", {}, el("th", { scope: "row", text: "Profiellink gestuurd" }), el("td", { text: `${s.ronde_verstuurd}${groep(s.groepen?.ronde_verstuurd)}${s.laatste_ronde ? `, laatste ronde ${datum(s.laatste_ronde)}` : ""}` })),
+        el("tr", {}, el("th", { scope: "row", text: "Herinnering ronde" }), el("td", { text: h.verstuurd_op ? `verstuurd op ${datum(h.verstuurd_op)}` : h.tegengehouden ? "tegengehouden" : h.gaat_op ? `${h.aantal} op ${datum(h.gaat_op)}${groep(s.groepen?.herinnering)}` : "—" })),
+        el("tr", {}, el("th", { scope: "row", text: "Nieuwe leden, herinnering nog open" }), el("td", { text: String(s.welkom_herinnering_wacht ?? 0) })))),
+      herinneringRegel,
       s.zonder_adres.length ? melding("let", `Zonder e-mailadres (krijgen niets; vul een adres in bij Leden): ${s.zonder_adres.join(", ")}.`) : null,
-      el("div", { class: "balk" }, proef,
-        s.ronde_te_sturen ? verstuurKnop(`Profiellink naar ${s.ronde_te_sturen} leden zonder profiel`, "ronde") : null,
-        s.herinnering_te_sturen ? verstuurKnop(`Herinnering naar ${s.herinnering_te_sturen} leden`, "herinnering") : null),
+      el("div", { class: "balk" }, proef, proefWelkom,
+        s.ronde_te_sturen ? verstuurKnop(`Profiellink naar ${s.ronde_te_sturen} leden zonder profiel`, "ronde") : null),
       uit);
   }
 
@@ -737,6 +764,7 @@
         return el("tr", { class: `klik${b.id === gekozen ? " gekozen" : ""}`, onclick: () => (location.hash = `profielen/${b.id}`) },
           el("td", {}, el("strong", { text: b.naam }),
             el("div", { class: "hint", text: [p?.uitgenodigd_op ? `Link gestuurd ${new Date(p.uitgenodigd_op).toLocaleDateString("nl-NL")}` : "Nog geen link gestuurd",
+              p?.herinnerd_op ? `Herinnering verstuurd op ${new Date(p.herinnerd_op).toLocaleDateString("nl-NL")}` : "",
               doorBeheer(p) && st !== "concept" ? "ingevuld door beheer, ter controle" : ""].filter(Boolean).join(" · ") })),
           el("td", {}, pil(...PROFIEL_STATUS[st])));
       }) : [el("tr", {}, el("td", { colspan: 2, text: filter.value === "wacht" ? "Er wacht niets op controle." : "Geen bedrijven in deze lijst." }))]));
@@ -810,6 +838,7 @@
           : "Publiceren betekent nu: goedgekeurd door het bestuur. De website-koppeling staat uit (Instellingen); tot die aan staat, plaatst de webbeheerder de kaart." }));
       }
 
+      if (p?.herinnerd_op) delen.push(el("p", { class: "hint", style: "margin:8px 0 0", text: `Herinnering verstuurd op ${new Date(p.herinnerd_op).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}.` }));
       // Ingevuld door beheer: wie en wanneer; en de knop om (verder) in te vullen namens het lid.
       if (p?.beheer_ingevuld_op) delen.push(el("p", { class: "hint", style: "margin:8px 0 0", text: `Ingevuld door beheer: ${p.beheer_ingevuld_door || "onbekend"}, ${wanneerKort(p.beheer_ingevuld_op)}.${doorBeheer(p) && st !== "concept" ? " Het lid heeft het nog niet zelf ingestuurd." : ""}` }));
       delen.push(el("div", { class: "balk" }, el("a", { class: "knop tweede klein", href: `#profiel-invullen/${b.id}`, text: "Profiel invullen namens lid" })));
