@@ -45,14 +45,7 @@
         : opSite
         ? `Je profiel is ingestuurd. Het bestuur kijkt het na; daarna staat ${d.bedrijf.naam} op de website.`
         : `Je profiel is opgeslagen. Je hebt aangegeven dat ${d.bedrijf.naam} niet op de website wil staan; het bestuur zet het er dus niet op.`),
-      el("h2", { text: "Twee dingen om meteen te regelen" }),
-      el("div", { class: "groep" }, el("h3", { text: "Zet de bijeenkomsten in je agenda" }),
-        el("p", { text: "Eén keer koppelen en nieuwe bijeenkomsten verschijnen vanzelf." }),
-        d.agenda_url ? el("div", {}, el("a", { class: "knop tweede klein", href: d.agenda_url, text: "Agenda koppelen" })) : null),
-      el("div", { class: "groep" }, el("h3", { text: "Word lid van de WhatsApp-community" }),
-        el("p", { text: "Voor korte berichten van het bestuur, zoals een herinnering op de dag zelf." }),
-        d.whatsapp_link ? el("div", {}, el("a", { class: "knop tweede klein", href: d.whatsapp_link, rel: "noopener", text: "Open WhatsApp" }))
-          : el("p", { class: "hint", text: "Vraag een bestuurslid om de link naar de community." })),
+      window.ik.missNiets({ whatsapp: d.whatsapp_link, agenda: d.agenda_url }),
       el("div", { class: "groep" }, el("div", {}, el("button", { type: "button", class: "knop stil klein", text: "Profiel opnieuw bewerken", onclick: () => start() }))),
     ];
     main.replaceChildren(el("div", { class: "kaart" }, ...delen.filter(Boolean).map((x, i) => i ? el("div", { style: "margin-top:16px" }, x) : x)));

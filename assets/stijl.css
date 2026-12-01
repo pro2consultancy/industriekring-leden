@@ -95,3 +95,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .rijknop { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent-tekst); text-decoration: underline; cursor: pointer; text-align: left; min-height: 44px; }
 .rijknop:hover { color: var(--merk); }
 .lokker { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Kader "Mis niets van de kring" (zelfde opbouw als in de mails): papier, blauwe lijn erboven, witte blokken. */
+.missniets { background: #F6F3EE; border-top: 3px solid var(--merk); padding: 16px; display: grid; gap: 10px; }
+.missniets h3 { margin: 0 0 2px; font-size: 18px; font-weight: 700; }
+.missniets .mn-blok { background: var(--grond); padding: 14px 16px; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start; }
+.missniets .mn-blok svg { width: 24px; height: 24px; display: block; margin-top: 2px; }
+.missniets .mn-blok strong { display: block; font-family: var(--kop); font-size: 16px; color: var(--merk); }
+.missniets .mn-blok p { margin: 4px 0 10px; font-size: 15px; line-height: 1.45; }
+.missniets .mn-knop { display: inline-block; border: 1px solid var(--accent-tekst); border-radius: 4px; padding: 8px 16px; font-weight: 600; font-size: 15px; color: var(--accent-tekst); text-decoration: none; }
+.missniets .mn-knop:hover { background: var(--lucht); }

@@ -103,7 +103,7 @@ window.ikBerichten = (c) => {
   async function berichtScherm(bid, bijeenkomstVoor) {
     const nieuw = bid === "nieuw";
     await laadStand();
-    const { data: bijeenkomsten } = await sb.from("bijeenkomsten").select("id, titel, start, status").neq("status", "geannuleerd").order("start", { ascending: false }).limit(40);
+    const { data: bijeenkomsten } = await sb.from("bijeenkomsten").select("id, titel, start, status, beeld, beeld_foto_pad").neq("status", "geannuleerd").order("start", { ascending: false }).limit(40);
     const S = { id: null, bijeenkomst_id: bijeenkomstVoor ?? null, titel: "", tekst: "", sfeer: "standaard", foto: null, fotoNieuw: undefined, kanalen: {}, rijen: {}, beeld: null, tab: null, opgeslagen: null, beelden: {} };
     if (!nieuw) {
       const [{ data: ber }, { data: rijen }] = await Promise.all([
@@ -116,7 +116,19 @@ window.ikBerichten = (c) => {
       for (const r of rijen ?? []) { S.rijen[r.kanaal] = r; S.kanalen[r.kanaal] = { tekst: r.tekst, met_beeld: r.met_beeld }; }
     } else if (bijeenkomstVoor) {
       const b = (bijeenkomsten ?? []).find((x) => x.id === bijeenkomstVoor);
-      if (b) S.titel = b.titel.slice(0, 80);
+      if (b) {
+        S.titel = b.titel.slice(0, 80);
+        // Zelfde beeld als in de uitnodiging: Kerst blijft Kerst, een eigen foto komt mee.
+        if (b.beeld === "kerst") S.sfeer = "kerst";
+        if (b.beeld === "eigen" && b.beeld_foto_pad) {
+          try {
+            const blob = await (await fetch(beeldUrl(b.beeld_foto_pad))).blob();
+            const b64 = await new Promise((ok, mis) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = mis; r.readAsDataURL(blob); });
+            S.foto = await window.ikBeeld.laadAfbeelding(`data:image/jpeg;base64,${b64}`);
+            S.fotoNieuw = b64;
+          } catch { S.foto = null; S.fotoNieuw = undefined; }
+        }
+      }
     }
     const inhoudSleutel = () => JSON.stringify([S.titel, S.tekst, S.sfeer, S.bijeenkomst_id, S.fotoNieuw === undefined ? "zelfde" : S.fotoNieuw ? "nieuw" : "weg"]);
     const kanaalSleutel = () => JSON.stringify(KANALEN.map(([k]) => S.kanalen[k] ? [k, S.kanalen[k].tekst, S.kanalen[k].met_beeld] : null));

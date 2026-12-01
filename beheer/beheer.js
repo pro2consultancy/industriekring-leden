@@ -177,15 +177,16 @@
 
   async function bijeenkomstScherm(bid) {
     const nieuw = bid === "nieuw";
-    let b = { titel: "", soort: "ledenvergadering", start: null, eind: null, programma: "", locatie: "", adres: "", omschrijving: "", aanmeldwijze: "eigen", externe_link: "", externe_tekst: "", aanmelden_tot: null, max_personen: 2, vraag_eten: false, doelgroep: "leden", status: "concept", afbeelding_url: "", toon_whatsapp: true };
+    let b = { titel: "", soort: "ledenvergadering", start: null, eind: null, programma: "", locatie: "", adres: "", omschrijving: "", aanmeldwijze: "eigen", externe_link: "", externe_tekst: "", aanmelden_tot: null, max_personen: 2, vraag_eten: false, doelgroep: "leden", status: "concept", afbeelding_url: "", toon_whatsapp: true, toon_jaarplanning: true, beeld: "standaard", beeld_pad: null, beeld_foto_pad: null };
     if (!nieuw) {
-      // toon_whatsapp staat niet in v_bijeenkomsten (die view noemt de kolommen van toen); los uit de tabel lezen.
+      // Nieuwere kolommen staan niet in v_bijeenkomsten (die view noemt de kolommen van toen); los uit de tabel lezen.
       const [{ data }, { data: extra }] = await Promise.all([
         sb.from("v_bijeenkomsten").select("*").eq("id", bid).maybeSingle(),
-        sb.from("bijeenkomsten").select("toon_whatsapp").eq("id", bid).maybeSingle(),
+        sb.from("bijeenkomsten").select("toon_whatsapp, toon_jaarplanning, beeld, beeld_pad, beeld_foto_pad").eq("id", bid).maybeSingle(),
       ]);
       if (!data) return inhoud.replaceChildren(melding("fout", "Bijeenkomst niet gevonden."));
-      b = { ...data, toon_whatsapp: extra?.toon_whatsapp !== false };
+      b = { ...data, toon_whatsapp: extra?.toon_whatsapp !== false, toon_jaarplanning: extra?.toon_jaarplanning !== false,
+        beeld: extra?.beeld ?? "standaard", beeld_pad: extra?.beeld_pad ?? null, beeld_foto_pad: extra?.beeld_foto_pad ?? null, beeld_gekozen: !!extra?.beeld };
     }
     const f = {
       titel: tekstInvoer(b.titel, { required: true, maxlength: 150 }),
@@ -204,7 +205,8 @@
       vraag_eten: el("select", { id: id() }, [["false", "Nee"], ["true", "Ja, vraag of mensen mee-eten"]].map(([v, t]) => el("option", { value: v, text: t, selected: String(b.vraag_eten) === v }))),
       doelgroep: el("select", { id: id() }, [["leden", "Leden"], ["iedereen", "Iedereen (ook externen)"]].map(([v, t]) => el("option", { value: v, text: t, selected: b.doelgroep === v || (v === "leden" && b.doelgroep === "leden_en_partners") }))),
       status: el("select", { id: id() }, [["concept", "Concept (nog niet zichtbaar)"], ["gepubliceerd", "Gepubliceerd"], ["geannuleerd", "Geannuleerd"]].map(([v, t]) => el("option", { value: v, text: t, selected: b.status === v }))),
-      afbeelding_url: el("input", { type: "url", id: id(), value: b.afbeelding_url ?? "", placeholder: "https://…" }),
+      toon_jaarplanning: el("select", { id: id() }, [["true", "Ja, het blok \u201cAlle bijeenkomsten in je agenda\u201d"], ["false", "Nee, niet bij deze bijeenkomst"]]
+        .map(([v, t]) => el("option", { value: v, text: t, selected: String(b.toon_jaarplanning !== false) === v }))),
       toon_whatsapp: el("select", { id: id() }, [["true", "Ja, onder de aanmeldknop, op het bevestigingsscherm en in de bevestigingsmail"], ["false", "Nee, niet bij deze bijeenkomst"]]
         .map(([v, t]) => el("option", { value: v, text: t, selected: String(b.toon_whatsapp !== false) === v }))),
     };
@@ -217,6 +219,87 @@
     };
     f.aanmeldwijze.addEventListener("change", wissel);
     wissel();
+    // ---- beeld in de uitnodiging: zelfde beeldmaker als bij Berichten (liggend 1200 × 627), op 600 breed in de mail.
+    const SOORTNAAM = { ledenvergadering: "Ledenvergadering", bedrijfsbezoek: "Bedrijfsbezoek", sprekersavond: "Sprekersavond", kerstmarkt: "Kerstmarkt", bestuursvergadering: "Bestuursvergadering", overig: "Bijeenkomst" };
+    // Oude bijeenkomst met een los ingesteld beeld (afbeelding_url) en nog geen keuze: dat beeld blijft staan tot
+    // het bestuur hier zelf iets kiest.
+    const B = { keuze: b.beeld ?? "standaard", foto: null, fotoNieuw: undefined, oud: !nieuw && !b.beeld_gekozen && !!b.afbeelding_url };
+    if (b.beeld_foto_pad) { try { B.foto = await window.ikBeeld.laadAfbeelding(`${window.IKTA.supabaseUrl}/storage/v1/object/public/berichtbeelden/${b.beeld_foto_pad}`); } catch { B.foto = null; } }
+    const beeldTeksten = () => {
+      const start = vanLokaal(f.start.value) ?? new Date().toISOString();
+      const fmt = (o, iso) => new Intl.DateTimeFormat("nl-NL", { timeZone: "Europe/Amsterdam", ...o }).format(new Date(iso));
+      const tot = vanLokaal(f.aanmelden_tot.value);
+      const w = f.aanmeldwijze.value;
+      return {
+        titel: f.titel.value.trim() || "Titel van de bijeenkomst",
+        tekst: [`${fmt({ hour: "2-digit", minute: "2-digit" }, start)} uur`, f.locatie.value.trim()].filter(Boolean).join(" · "),
+        label: `${SOORTNAAM[f.soort.value] ?? "Bijeenkomst"} · ${fmt({ weekday: "long" }, start)}`,
+        actie: w === "eigen" && tot ? `Meld je aan tot en met ${fmt({ day: "numeric", month: "long" }, tot)}` : w === "extern" && tot ? `Kaarten bestellen vóór ${fmt({ day: "numeric", month: "long" }, tot)}` : null,
+        dag: fmt({ day: "numeric" }, start), maand: fmt({ month: "short" }, start).replace(".", ""),
+        sfeer: B.keuze === "kerst" ? "kerst" : "standaard",
+      };
+    };
+    const beeldSleutel = () => JSON.stringify([B.keuze, beeldTeksten(), B.fotoNieuw === undefined ? "zelfde" : "nieuw"]);
+    const beginSleutel = nieuw || !b.beeld_gekozen || (b.beeld !== "geen" && !b.beeld_pad) ? null : beeldSleutel();
+    const voorbeeldVak = el("div", { class: "beeldvak liggend", style: "max-width:600px" });
+    const beeldHint = el("span", { class: "hint" });
+    const fotoInvoer = el("input", { type: "file", id: id(), accept: "image/jpeg,image/png,image/webp", class: "verborgen" });
+    const fotoKnop = el("label", { for: fotoInvoer.id, class: "knop tweede klein", text: "Kies een foto" });
+    const keuzeKnoppen = [["standaard", "Standaard"], ["kerst", "Kerst"], ["eigen", "Eigen foto"], ["geen", "Geen"]].map(([w, t]) =>
+      el("button", { type: "button", class: "knop tweede klein", "data-beeld": w, text: t, onclick: () => { B.keuze = w; B.oud = false; tekenVoorbeeld(); } }));
+    let tekenTimer = null;
+    function tekenVoorbeeld() {
+      for (const k of keuzeKnoppen) k.setAttribute("aria-pressed", String(!B.oud && k.dataset.beeld === B.keuze));
+      fotoKnop.classList.toggle("verborgen", B.keuze !== "eigen");
+      clearTimeout(tekenTimer);
+      tekenTimer = setTimeout(async () => {
+        if (B.oud) {
+          voorbeeldVak.replaceChildren(el("img", { src: b.afbeelding_url, alt: "", style: "display:block;width:100%;height:auto" }));
+          beeldHint.textContent = "Het beeld dat al bij deze bijeenkomst stond. Kies hierboven om het te vervangen.";
+          return;
+        }
+        if (B.keuze === "geen") { voorbeeldVak.replaceChildren(); beeldHint.textContent = "Geen beeld: de mail begint met de datum en de titel."; return; }
+        if (B.keuze === "eigen" && !B.foto) { voorbeeldVak.replaceChildren(); beeldHint.textContent = "Kies een foto. Geen foto's waar leden op staan zonder hun toestemming: het beeld is openbaar."; return; }
+        const cv = await window.ikBeeld.teken("liggend", beeldTeksten(), B.keuze === "eigen" ? B.foto : null);
+        cv.setAttribute("role", "img"); cv.setAttribute("aria-label", `Beeld: ${f.titel.value}`);
+        voorbeeldVak.replaceChildren(cv);
+        beeldHint.textContent = "Bovenaan de uitnodiging, het aanmeldscherm en de bevestiging. Datum, titel, tijd en plaats staan daar ook als tekst.";
+      }, 250);
+    }
+    fotoInvoer.addEventListener("change", async () => {
+      const bestand = fotoInvoer.files?.[0];
+      if (!bestand) return;
+      try { const r = await window.ikBeeld.fotoUitBestand(bestand); B.foto = r.img; B.fotoNieuw = r.b64; tekenVoorbeeld(); }
+      catch (e) { beeldHint.textContent = e.message; }
+    });
+    for (const x of [f.titel, f.locatie]) x.addEventListener("input", tekenVoorbeeld);
+    for (const x of [f.soort, f.start, f.aanmelden_tot, f.aanmeldwijze]) x.addEventListener("change", tekenVoorbeeld);
+    const beeldVeld = el("div", { class: "veld" }, el("span", { class: "groeplabel", text: "Beeld in de uitnodiging" }),
+      el("div", { class: "balk", style: "margin:0" }, ...keuzeKnoppen, fotoInvoer, fotoKnop), voorbeeldVak, beeldHint);
+    // JPEG van hooguit ongeveer 150 kB: zakken in kwaliteit tot het past.
+    async function beeldJpeg() {
+      const cv = await window.ikBeeld.teken("liggend", beeldTeksten(), B.keuze === "eigen" ? B.foto : null);
+      for (const q of [0.86, 0.8, 0.74, 0.68, 0.6, 0.52, 0.45]) {
+        const b64 = window.ikBeeld.naarJpeg(cv, q);
+        if (b64.length * 0.75 <= 150 * 1024) return b64;
+      }
+      return window.ikBeeld.naarJpeg(cv, 0.4);
+    }
+    async function beeldOpslaan(bijeenkomstId) {
+      if (B.oud) return "";
+      if (beginSleutel && beginSleutel === beeldSleutel()) return "";
+      if (B.keuze === "geen") {
+        if (!nieuw && b.beeld === "geen" && !b.beeld_pad) return "";
+        await actie({ actie: "bijeenkomst_beeld", bijeenkomst_id: bijeenkomstId, beeld: "geen" });
+        return " Zonder beeld.";
+      }
+      if (B.keuze === "eigen" && !B.foto) throw new Error("kies eerst een foto");
+      const jpegB64 = await beeldJpeg();
+      const r = await actie({ actie: "bijeenkomst_beeld", bijeenkomst_id: bijeenkomstId, beeld: B.keuze, jpeg: jpegB64, foto: B.keuze === "eigen" && B.fotoNieuw ? B.fotoNieuw : undefined });
+      return ` Beeld bijgewerkt (${Math.round(r.bytes / 1024)} kB).`;
+    }
+    tekenVoorbeeld();
+
     const uit = el("div", { "aria-live": "polite" }, neem("bijeenkomst"));
     const opslaan = el("button", { type: "submit", class: "knop", text: nieuw ? "Bijeenkomst aanmaken" : "Opslaan" });
     const form = el("form", { novalidate: true },
@@ -229,9 +312,10 @@
         el("div", { class: "breed" }, veld("Omschrijving (komt in de uitnodiging)", f.omschrijving)),
         veld("Aanmelden", f.aanmeldwijze), veld("Voor wie", f.doelgroep),
         vTot, vMax, vEten, vLink, vTekst,
-        el("div", { class: "breed" }, veld("Beeld bovenaan de mail en de aanmeldpagina (optioneel)", f.afbeelding_url)),
         el("div", { class: "breed" }, veld("WhatsApp-community tonen", f.toon_whatsapp,
-          "Alleen als de link naar de community bij Instellingen is ingevuld."))),
+          "Alleen als de link naar de community bij Instellingen is ingevuld.")),
+        el("div", { class: "breed" }, veld("Jaarplanning tonen", f.toon_jaarplanning, "In het kader \u201cMis niets van de kring\u201d, onder de WhatsApp-community.")),
+        el("div", { class: "breed" }, beeldVeld)),
       el("div", { class: "balk" }, opslaan, nieuw ? el("a", { href: "#bijeenkomsten", text: "Annuleren" }) : null), uit);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -242,8 +326,8 @@
         omschrijving: f.omschrijving.value.trim() || null, aanmeldwijze: f.aanmeldwijze.value, externe_link: f.externe_link.value.trim() || null,
         externe_tekst: f.externe_tekst.value.trim() || null, aanmelden_tot: vanLokaal(f.aanmelden_tot.value),
         max_personen: Math.min(10, Math.max(1, Number(f.max_personen.value) || 1)), vraag_eten: f.vraag_eten.value === "true",
-        doelgroep: f.doelgroep.value, status: f.status.value, afbeelding_url: f.afbeelding_url.value.trim() || null,
-        toon_whatsapp: f.toon_whatsapp.value === "true",
+        doelgroep: f.doelgroep.value, status: f.status.value,
+        toon_whatsapp: f.toon_whatsapp.value === "true", toon_jaarplanning: f.toon_jaarplanning.value === "true",
       };
       if (!rij.titel || !rij.start) return uit.append(melding("fout", "Titel en begin zijn verplicht."));
       if (rij.aanmeldwijze === "extern" && !rij.externe_link) return uit.append(melding("fout", "Vul de link van de kaartverkoop in."));
@@ -251,8 +335,13 @@
         const q = nieuw ? sb.from("bijeenkomsten").insert(rij).select("id").single() : sb.from("bijeenkomsten").update(rij).eq("id", b.id).select("id").single();
         const { data, error } = await q;
         if (error) return uit.append(melding("fout", "Opslaan lukte niet."));
+        // Daarna het beeld (alleen als er iets aan veranderd is): maken in de browser, via de functie opslaan.
+        let beeldMelding = "";
+        try { beeldMelding = await beeldOpslaan(data.id); }
+        catch (e) { bewaar("bijeenkomst", "let", `Opgeslagen, maar het beeld niet: ${e.message}`); return nieuw ? (location.hash = `bijeenkomst/${data.id}`) : bijeenkomstScherm(b.id); }
+        bewaar("bijeenkomst", "goed", `Opgeslagen.${beeldMelding}`);
         if (nieuw) location.hash = `bijeenkomst/${data.id}`;
-        else { bewaar("bijeenkomst", "goed", "Opgeslagen."); bijeenkomstScherm(b.id); }
+        else bijeenkomstScherm(b.id);
       })();
     });
 

@@ -53,17 +53,14 @@
     ].filter(Boolean));
     if (!b.afbeelding_url) return kaart;
     return el("div", { class: "kaart-met-beeld" },
-      el("img", { src: b.afbeelding_url, alt: "", style: "width:100%;height:auto;display:block;border:1px solid var(--lijn);border-bottom:0" }),
+      el("img", { src: b.afbeelding_url, alt: `${b.titel}, ${datumLang(b.start)}`, width: "1200", height: "627", style: "width:100%;height:auto;display:block;border:1px solid var(--lijn);border-bottom:0" }),
       kaart);
   }
 
-  // WhatsApp-community: klein blok na het aan- of afmelden, alleen als de functie een link meegeeft
-  // (ingevuld bij Instellingen en aan voor deze bijeenkomst).
+  // Kader "Mis niets van de kring" na het aan- of afmelden (links alleen als ze er zijn en voor deze bijeenkomst aan staan).
   function communityBlok(b) {
-    if (!b.whatsapp_link) return null;
-    return el("div", { class: "groep", style: "margin-top:16px;border-top:1px solid var(--lijn);padding-top:14px;display:grid;gap:8px" },
-      el("p", { class: "hint", style: "margin:0", text: "Mis geen uitnodiging: doe mee in de WhatsApp-community van de kring. Alleen het bestuur plaatst er berichten, en andere leden zien je nummer niet." }),
-      el("div", {}, el("a", { class: "knop tweede klein", href: b.whatsapp_link, rel: "noopener", target: "_blank", text: "Meedoen op WhatsApp" })));
+    const k = window.ik.missNiets({ whatsapp: b.whatsapp_link, agenda: b.agenda_link });
+    return k ? el("div", { style: "margin-top:16px" }, k) : null;
   }
 
   function formulier(d) {
