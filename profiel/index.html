@@ -39,6 +39,7 @@
   const melding = (soort, tekst) => el("div", { class: `melding ${soort}`, role: soort === "fout" ? "alert" : "status" }, tekst);
   function afsluitscherm(d, opSite) {
     const delen = [
+      d.voorbeeld ? melding("let", "Voorbeeld: er is niets opgeslagen en er is geen mail verstuurd.") : null,
       melding("goed", opSite && d.profiel?.op_website
         ? "Je wijziging is ingestuurd. Het bestuur kijkt hem na; tot die tijd blijft de vorige versie op de website staan."
         : opSite
@@ -60,16 +61,18 @@
 
   // Het formulier zelf staat in ../assets/profielformulier.js; het beheer gebruikt hetzelfde (namens het lid).
   function formulier(d) {
+    // Voorbeeld uit de proefmail: het logo blijft in de browser en insturen gaat nergens heen.
     return window.ik.profielFormulier(d, {
       modus: "lid",
-      foto: (data) => functie("profiel", { method: "POST", body: { t: token, actie: "foto", foto: data } }),
-      opslaan: (body) => functie("profiel", { method: "POST", body: { t: token, actie: "opslaan", ...body } }),
+      foto: (data) => d.voorbeeld ? Promise.resolve({ foto_pad: null }) : functie("profiel", { method: "POST", body: { t: token, actie: "foto", foto: data } }),
+      opslaan: (body) => d.voorbeeld ? Promise.resolve({ ok: true }) : functie("profiel", { method: "POST", body: { t: token, actie: "opslaan", ...body } }),
       klaar: (_r, body) => afsluitscherm(d, body.op_website),
     });
   }
 
   async function start() {
-    if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
+    const voorbeeld = token === "voorbeeld" || token === "voorbeeld-ingevuld";
+    if (!voorbeeld && !/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
       main.replaceChildren(el("div", { class: "kaart" }, el("h1", { text: "Deze link werkt niet" }), el("p", { text: "Gebruik de knop in je mail, of vraag het bestuur om een nieuwe link." })));
       return;
     }
@@ -78,7 +81,8 @@
       document.title = `Bedrijfsprofiel ${d.bedrijf.naam} · Industriekring Ter Apel`;
       const p = d.profiel;
       const delen = [];
-      if (d.testmodus) delen.push(melding("let", "Testmodus: er gaan nog geen echte mails uit en niets komt op de website."));
+      if (d.voorbeeld) delen.push(melding("let", "Voorbeeld uit de proefmail: hier vult een lid het bedrijfsprofiel in. Er wordt niets opgeslagen."));
+      else if (d.testmodus) delen.push(melding("let", "Testmodus: er gaan nog geen echte mails uit en niets komt op de website."));
       delen.push(el("div", {},
         el("h1", { text: "Je bedrijfsprofiel" }),
         el("p", { text: `Vul de kaart van ${d.bedrijf.naam} in voor de pagina Onze leden van de website. Rechts zie je meteen hoe hij eruitziet.` })));

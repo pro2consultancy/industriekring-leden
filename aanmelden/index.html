@@ -111,16 +111,21 @@
       const komt = form.querySelector("input[name=status]:checked")?.value;
       knop.disabled = true; knop.textContent = "Bezig…";
       try {
-        const res = await functie("aanmelden", { method: "POST", body: {
-          t: token, status: komt, aantal: Number(aantal.value || 1),
-          eet_mee: b.vraag_eten ? form.querySelector("input[name=eten]:checked")?.value === "ja" : null,
-          dieetwensen: document.getElementById("dieet").value, opmerking: document.getElementById("opm").value,
-        } });
+        // Voorbeeld uit de proefmail: niets naar de server, dus niets opgeslagen en geen mail.
+        const res = d.voorbeeld
+          ? { status: komt, aantal: Number(aantal.value || 1), bevestiging: null }
+          : await functie("aanmelden", { method: "POST", body: {
+            t: token, status: komt, aantal: Number(aantal.value || 1),
+            eet_mee: b.vraag_eten ? form.querySelector("input[name=eten]:checked")?.value === "ja" : null,
+            dieetwensen: document.getElementById("dieet").value, opmerking: document.getElementById("opm").value,
+          } });
         const tekst = res.status === "komt"
-          ? `Je bent aangemeld${res.aantal > 1 ? ` met ${res.aantal} personen` : ""}. ${res.bevestiging === "verzonden" ? "Je krijgt een bevestiging per mail." : ""}`
+          ? `Je bent aangemeld${res.aantal > 1 ? ` met ${res.aantal} personen` : ""}. ${res.bevestiging === "verzonden" ? "Je krijgt een bevestiging per mail." : d.voorbeeld ? "Een lid krijgt nu een bevestiging per mail." : ""}`
           : "Je afmelding is ontvangen. Bedankt dat je het laat weten.";
         status.append(melding("goed", tekst));
-        if (res.status === "komt") status.append(el("p", {}, el("a", { href: `${window.IKTA.functies}/aanmelden?t=${encodeURIComponent(token)}&ics=1`, class: "knop tweede klein", text: "Zet in je agenda" })));
+        if (d.voorbeeld) status.append(melding("let", "Voorbeeld: er is niets opgeslagen en er is geen mail verstuurd."));
+        const agenda = d.voorbeeld ? `${window.IKTA.functies}/aanmelden?t=voorbeeld&b=${encodeURIComponent(bijeenkomst)}&ics=1` : `${window.IKTA.functies}/aanmelden?t=${encodeURIComponent(token)}&ics=1`;
+        if (res.status === "komt") status.append(el("p", {}, el("a", { href: agenda, class: "knop tweede klein", text: "Zet in je agenda" })));
         const wa = communityBlok(b); if (wa) status.append(wa);
         knop.textContent = "Wijziging opslaan";
       } catch (err) {
@@ -222,7 +227,28 @@
     }
   }
 
+  // Voorbeeld uit een proefmail (?t=voorbeeld&b=<bijeenkomst>): dezelfde pagina als voor een lid, maar er wordt
+  // niets opgeslagen en er gaat geen mail uit.
+  async function startVoorbeeld() {
+    try {
+      const d = await functie("aanmelden", { query: `?t=voorbeeld&b=${encodeURIComponent(bijeenkomst)}` });
+      const b = d.bijeenkomst;
+      document.title = `Voorbeeld: ${b.titel} · Industriekring Ter Apel`;
+      const delen = [melding("let", "Voorbeeld uit de proefmail: hier meldt een lid zich aan. Er wordt niets opgeslagen.")];
+      delen.push(kopKaart(b, d.persoon));
+      if (b.aanmeldwijze === "extern" && b.externe_link) {
+        delen.push(el("div", { class: "kaart" }, el("h2", { text: "Kaarten" }), b.externe_tekst ? el("p", { text: b.externe_tekst }) : null,
+          el("a", { href: b.externe_link, class: "knop", rel: "noopener", text: "Kaarten bestellen" })));
+      } else if (b.aanmeldwijze === "geen") delen.push(el("div", { class: "kaart" }, el("p", { text: "Aanmelden is voor deze bijeenkomst niet nodig. Tot dan!" })));
+      else delen.push(formulier(d));
+      main.replaceChildren(...delen);
+    } catch (err) {
+      main.replaceChildren(el("div", { class: "kaart" }, el("h1", { text: "Voorbeeld" }), melding("let", err.message)));
+    }
+  }
+
   async function start() {
+    if (token === "voorbeeld") return startVoorbeeld();
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
       main.replaceChildren(el("div", { class: "kaart" }, el("h1", { text: "Deze link werkt niet" }), el("p", { text: "Gebruik de knop in je uitnodiging, of vraag het bestuur om een nieuwe link." })));
       return;
