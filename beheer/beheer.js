@@ -177,11 +177,15 @@
 
   async function bijeenkomstScherm(bid) {
     const nieuw = bid === "nieuw";
-    let b = { titel: "", soort: "ledenvergadering", start: null, eind: null, programma: "", locatie: "", adres: "", omschrijving: "", aanmeldwijze: "eigen", externe_link: "", externe_tekst: "", aanmelden_tot: null, max_personen: 2, vraag_eten: false, doelgroep: "leden", status: "concept", afbeelding_url: "" };
+    let b = { titel: "", soort: "ledenvergadering", start: null, eind: null, programma: "", locatie: "", adres: "", omschrijving: "", aanmeldwijze: "eigen", externe_link: "", externe_tekst: "", aanmelden_tot: null, max_personen: 2, vraag_eten: false, doelgroep: "leden", status: "concept", afbeelding_url: "", toon_whatsapp: true };
     if (!nieuw) {
-      const { data } = await sb.from("v_bijeenkomsten").select("*").eq("id", bid).maybeSingle();
+      // toon_whatsapp staat niet in v_bijeenkomsten (die view noemt de kolommen van toen); los uit de tabel lezen.
+      const [{ data }, { data: extra }] = await Promise.all([
+        sb.from("v_bijeenkomsten").select("*").eq("id", bid).maybeSingle(),
+        sb.from("bijeenkomsten").select("toon_whatsapp").eq("id", bid).maybeSingle(),
+      ]);
       if (!data) return inhoud.replaceChildren(melding("fout", "Bijeenkomst niet gevonden."));
-      b = data;
+      b = { ...data, toon_whatsapp: extra?.toon_whatsapp !== false };
     }
     const f = {
       titel: tekstInvoer(b.titel, { required: true, maxlength: 150 }),
@@ -201,6 +205,8 @@
       doelgroep: el("select", { id: id() }, [["leden", "Leden"], ["iedereen", "Iedereen (ook externen)"]].map(([v, t]) => el("option", { value: v, text: t, selected: b.doelgroep === v || (v === "leden" && b.doelgroep === "leden_en_partners") }))),
       status: el("select", { id: id() }, [["concept", "Concept (nog niet zichtbaar)"], ["gepubliceerd", "Gepubliceerd"], ["geannuleerd", "Geannuleerd"]].map(([v, t]) => el("option", { value: v, text: t, selected: b.status === v }))),
       afbeelding_url: el("input", { type: "url", id: id(), value: b.afbeelding_url ?? "", placeholder: "https://…" }),
+      toon_whatsapp: el("select", { id: id() }, [["true", "Ja, onder de aanmeldknop, op het bevestigingsscherm en in de bevestigingsmail"], ["false", "Nee, niet bij deze bijeenkomst"]]
+        .map(([v, t]) => el("option", { value: v, text: t, selected: String(b.toon_whatsapp !== false) === v }))),
     };
     const vTot = veld("Aanmelden kan tot", f.aanmelden_tot), vMax = veld("Maximaal aantal personen per aanmelding", f.max_personen), vEten = veld("Vragen naar eten", f.vraag_eten);
     const vLink = veld("Link kaartverkoop", f.externe_link), vTekst = veld("Tekst bij de kaartverkoop", f.externe_tekst);
@@ -223,7 +229,9 @@
         el("div", { class: "breed" }, veld("Omschrijving (komt in de uitnodiging)", f.omschrijving)),
         veld("Aanmelden", f.aanmeldwijze), veld("Voor wie", f.doelgroep),
         vTot, vMax, vEten, vLink, vTekst,
-        el("div", { class: "breed" }, veld("Beeld bovenaan de mail en de aanmeldpagina (optioneel)", f.afbeelding_url))),
+        el("div", { class: "breed" }, veld("Beeld bovenaan de mail en de aanmeldpagina (optioneel)", f.afbeelding_url)),
+        el("div", { class: "breed" }, veld("WhatsApp-community tonen", f.toon_whatsapp,
+          "Alleen als de link naar de community bij Instellingen is ingevuld."))),
       el("div", { class: "balk" }, opslaan, nieuw ? el("a", { href: "#bijeenkomsten", text: "Annuleren" }) : null), uit);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -235,6 +243,7 @@
         externe_tekst: f.externe_tekst.value.trim() || null, aanmelden_tot: vanLokaal(f.aanmelden_tot.value),
         max_personen: Math.min(10, Math.max(1, Number(f.max_personen.value) || 1)), vraag_eten: f.vraag_eten.value === "true",
         doelgroep: f.doelgroep.value, status: f.status.value, afbeelding_url: f.afbeelding_url.value.trim() || null,
+        toon_whatsapp: f.toon_whatsapp.value === "true",
       };
       if (!rij.titel || !rij.start) return uit.append(melding("fout", "Titel en begin zijn verplicht."));
       if (rij.aanmeldwijze === "extern" && !rij.externe_link) return uit.append(melding("fout", "Vul de link van de kaartverkoop in."));

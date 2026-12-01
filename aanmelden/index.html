@@ -57,6 +57,15 @@
       kaart);
   }
 
+  // WhatsApp-community: klein blok na het aan- of afmelden, alleen als de functie een link meegeeft
+  // (ingevuld bij Instellingen en aan voor deze bijeenkomst).
+  function communityBlok(b) {
+    if (!b.whatsapp_link) return null;
+    return el("div", { class: "groep", style: "margin-top:16px;border-top:1px solid var(--lijn);padding-top:14px;display:grid;gap:8px" },
+      el("p", { class: "hint", style: "margin:0", text: "Mis geen uitnodiging: doe mee in de WhatsApp-community van de kring. Alleen het bestuur plaatst er berichten, en andere leden zien je nummer niet." }),
+      el("div", {}, el("a", { class: "knop tweede klein", href: b.whatsapp_link, rel: "noopener", target: "_blank", text: "Meedoen op WhatsApp" })));
+  }
+
   function formulier(d) {
     const b = d.bijeenkomst, a = d.aanmelding;
     const kaart = el("div", { class: "kaart" });
@@ -112,6 +121,7 @@
           : "Je afmelding is ontvangen. Bedankt dat je het laat weten.";
         status.append(melding("goed", tekst));
         if (res.status === "komt") status.append(el("p", {}, el("a", { href: `${window.IKTA.functies}/aanmelden?t=${encodeURIComponent(token)}&ics=1`, class: "knop tweede klein", text: "Zet in je agenda" })));
+        const wa = communityBlok(b); if (wa) status.append(wa);
         knop.textContent = "Wijziging opslaan";
       } catch (err) {
         status.append(melding("fout", err.message));
@@ -174,6 +184,7 @@
         uit.append(melding("goed", d.open
           ? `Je bent ${wat} voor ${b.titel} op ${datum}. De bevestiging staat in je mail.`
           : `Bedankt. Staat dit adres bij de kring bekend, dan ben je ${wat} voor ${b.titel} op ${datum} en krijg je een bevestiging per mail. Geen mail gekregen? Gebruik dan het adres waarop je de uitnodiging kreeg.`));
+        const wa = communityBlok(b); if (wa) uit.append(wa);
       } catch (err) { uit.append(melding("fout", err.message)); }
       finally { knop.disabled = niet.disabled = false; knop.textContent = oud; }
     }
