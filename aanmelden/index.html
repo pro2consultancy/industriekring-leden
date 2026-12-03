@@ -8,7 +8,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap">
 <link rel="stylesheet" href="../assets/stijl.css">
-<link rel="icon" href="../assets/favicon.png">
+<link rel="icon" href="../assets/favicon.png" sizes="64x64">
+<link rel="icon" href="../assets/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Industriekring">
+<meta name="theme-color" content="#11418E">
 <style>#inhoud > * + * { margin-top: 16px; }</style>
 </head>
 <body>
@@ -35,8 +40,8 @@
 
   function melding(soort, tekst) { return el("div", { class: `melding ${soort}`, role: soort === "fout" ? "alert" : "status" }, tekst); }
 
-  const SOORT = { ledenvergadering: "Ledenvergadering", bedrijfsbezoek: "Bedrijfsbezoek", sprekersavond: "Sprekersavond", kerstmarkt: "Kerstmarkt", bestuursvergadering: "Bestuursvergadering" };
-  const soortDatum = (b) => `${SOORT[b.soort] ?? "Bijeenkomst"} · ${new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Amsterdam" }).format(new Date(b.start))}`;
+  // Bovenregel: de eigen soort van de bijeenkomst, anders "Bijeenkomst" (de server geeft hem als soort_tekst mee).
+  const soortDatum = (b) => `${b.soort_tekst || "Bijeenkomst"} · ${new Intl.DateTimeFormat("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Amsterdam" }).format(new Date(b.start))}`;
 
   function kopKaart(b, persoon) {
     const kaart = el("div", { class: "kaart" });
@@ -134,7 +139,7 @@
     kaart.append(...[
       el("h2", { text: a ? "Je reactie aanpassen" : "Laat weten of je komt" }),
       a ? el("p", { class: "hint", text: `Je huidige reactie: ${a.status === "komt" ? `je komt${a.aantal > 1 ? ` met ${a.aantal}` : ""}` : "je komt niet"}. Je kunt dit hieronder wijzigen.` }) : null,
-      d.bijeenkomst.aanmelden_tot ? el("p", { class: "hint", text: `Aanmelden kan tot ${datumLang(b.aanmelden_tot)}.` }) : null,
+      d.bijeenkomst.aanmelden_tot ? el("p", { class: "hint", text: `Aanmelden kan uiterlijk ${datumLang(b.aanmelden_tot)}.` }) : null,
       form].filter(Boolean));
     return kaart;
   }
@@ -194,7 +199,7 @@
     niet.addEventListener("click", () => stuur("komt_niet"));
     kaart.append(...[
       el("h2", { text: "Meld je aan" }),
-      b.aanmelden_tot ? el("p", { class: "hint", text: `Aanmelden kan tot ${datumLang(b.aanmelden_tot)}.` }) : null,
+      b.aanmelden_tot ? el("p", { class: "hint", text: `Aanmelden kan uiterlijk ${datumLang(b.aanmelden_tot)}.` }) : null,
       form].filter(Boolean));
     return kaart;
   }

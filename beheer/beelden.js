@@ -17,12 +17,13 @@ window.ikBeeld = (() => {
   }
   async function voorbereiden() {
     if (!logo) logo = await laadAfbeelding("../assets/logo.png");
-    await Promise.all(["700 60px Jost", "600 30px Jost", "400 30px 'Source Sans 3'"].map((f) => document.fonts.load(f).catch(() => null)));
+    await Promise.all(["700 60px Jost", "600 30px Jost", "400 30px 'Source Sans 3'", "600 30px 'Source Sans 3'"].map((f) => document.fonts.load(f).catch(() => null)));
   }
 
   // Tekst in regels die passen; de laatste regel krijgt "…" als er meer was.
   function regels(ctx, tekst, breed, max) {
-    const woorden = String(tekst ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    // Alleen gewone spaties scheiden woorden: een harde spatie (\u00a0) houdt "5 december" bij elkaar.
+    const woorden = String(tekst ?? "").replace(/[ \t\r\n]+/g, " ").trim().split(" ").filter(Boolean);
     const uit = [];
     let huidig = "";
     for (let i = 0; i < woorden.length; i++) {
@@ -101,6 +102,11 @@ window.ikBeeld = (() => {
     yy += m.gap * cq;
     ctx.font = `700 ${m.naam * cq}px Jost`; ctx.fillStyle = K.merk;
     for (const r of regels(ctx, t.titel, breed, m.naamRegels)) { yy += m.naam * cq * 1.05; ctx.fillText(r, x, yy - m.naam * cq * 0.25); }
+    if (t.ondertitel && m.onder) {
+      yy += m.gap * cq * 0.6;
+      ctx.font = `600 ${m.onder * cq}px 'Source Sans 3'`; ctx.fillStyle = K.inktZacht;
+      for (const r of regels(ctx, t.ondertitel, breed, 2)) { yy += m.onder * cq * 1.3; ctx.fillText(r, x, yy - m.onder * cq * 0.32); }
+    }
     yy += m.gap * cq;
     ctx.font = `400 ${m.zin * cq}px 'Source Sans 3'`; ctx.fillStyle = K.inktZacht;
     for (const r of regels(ctx, t.tekst, breed, m.zinRegels)) { yy += m.zin * cq * 1.4; ctx.fillText(r, x, yy - m.zin * cq * 0.38); }
@@ -117,7 +123,43 @@ window.ikBeeld = (() => {
     ctx.drawImage(logo, x, y + 2 * cq, w, h);
   }
 
-  // t = { titel, tekst, label, actie, dag, maand, sfeer: 'standaard'|'kerst' }, foto = HTMLImageElement of null
+  // Beeld bovenaan de uitnodiging (liggend): groter dan bij een bericht en verticaal gecentreerd tussen de bovenrand
+  // en het logo, met een optionele ondertitel. Datumblok en tekst worden elk in dat vlak gecentreerd.
+  function uitnodiging(ctx, W, H, cq, t, foto) {
+    const logoHoog = 7.5, pad = 5 * cq;
+    const voetY = H - 2.6 * cq - (2 * cq + logoHoog * cq);
+    const boven = pad, onder = voetY - 3 * cq, vlak = onder - boven;
+    const maatDatum = { pv: 3.4, ph: 4.4, d: 12.5, m: 3.1, t: 1.2 };
+    const maatTekst = { lab: 2.6, gap: 1.8, naam: foto ? 6 : 7.2, naamRegels: 2, onder: foto ? 3 : 3.5, zin: 3, zinRegels: 2, actie: 3.1 };
+    const meet = document.createElement("canvas").getContext("2d");
+    let tekstX = pad, rechts;
+    if (foto) {
+      const fotoX = W - 32 * cq;
+      vulFoto(ctx, foto, fotoX, 0, 32 * cq, voetY);
+      rechts = fotoX - 4 * cq;
+    } else {
+      (t.sfeer === "kerst" ? sterren : ringen)(ctx, W, cq, false);
+      rechts = W - pad - 10 * cq;
+    }
+    if (t.dag && t.maand) {
+      const d = datumblok(meet, 0, 0, cq, t.dag, t.maand, maatDatum);
+      datumblok(ctx, pad, boven + (vlak - d.h) / 2, cq, t.dag, t.maand, maatDatum);
+      tekstX = pad + d.w + 4.5 * cq;
+    }
+    const breed = rechts - tekstX;
+    // Zo groot als past: bij een lange titel, ondertitel of actie stap voor stap kleiner, tot het blok in het vlak past.
+    let maat = maatTekst, hoog = 0;
+    for (const f of [1, 0.92, 0.85, 0.78, 0.72, 0.66]) {
+      maat = Object.fromEntries(Object.entries(maatTekst).map(([k, v]) => [k, k.endsWith("Regels") ? v : v * f]));
+      hoog = tekstblok(meet, 0, 0, breed, cq, t, maat); // alleen meten
+      if (hoog <= vlak) break;
+    }
+    tekstblok(ctx, tekstX, boven + Math.max(0, (vlak - hoog) / 2), breed, cq, t, maat);
+    voet(ctx, pad, voetY, W - 2 * pad, cq, logoHoog);
+  }
+
+  // t = { titel, tekst, label, actie, dag, maand, sfeer: 'standaard'|'kerst', ondertitel?, uitnodiging? },
+  // foto = HTMLImageElement of null. Met t.uitnodiging (alleen liggend) de indeling voor de uitnodiging.
   async function teken(soort, t, foto) {
     await voorbereiden();
     const [W, H] = MAAT[soort], cq = W / 100, vierkant = soort === "vierkant";
@@ -127,7 +169,8 @@ window.ikBeeld = (() => {
     ctx.fillStyle = K.papier; ctx.fillRect(0, 0, W, H);
     const metDatum = !!(t.dag && t.maand);
 
-    if (!vierkant) {
+    if (!vierkant && t.uitnodiging) uitnodiging(ctx, W, H, cq, t, foto);
+    else if (!vierkant) {
       const logoHoog = 7.5, voetY = H - 2.6 * cq - (2 * cq + logoHoog * cq); // bovenkant voetlijn
       const pad = 5 * cq;
       let tekstX = pad, breed;
